@@ -1,0 +1,23 @@
+title: Suspicious RDP Login Probing or Abnormal mstshash
+id: sigma-rdp-suspicious
+status: stable
+description: Detects RDP connection attempts targeting privileged accounts or sending abnormally long mstshash cookies.
+level: medium
+tags:
+  - attack.initial_access
+  - attack.t1021.001
+  - honeypot
+logsource:
+  category: honeypot
+detection:
+  selection_proto:
+    protocol: rdp
+  selection_user:
+    username|contains:
+      - administrator
+      - admin
+      - root
+      - guest
+  selection_long_hash:
+    username|re: "^.{20,}$"
+  condition: selection_proto and (selection_user or selection_long_hash)

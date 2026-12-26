@@ -1,0 +1,27 @@
+title: Web Vulnerability Scanner or Attack Tool Detected
+id: sigma-web-scanner-ua
+status: stable
+description: Detects known vulnerability scanners and automated attack tools via HTTP User-Agent.
+level: medium
+tags:
+  - attack.reconnaissance
+  - attack.t1595
+logsource:
+  category: webserver
+detection:
+  selection:
+    protocol:
+      - http
+      - https
+    cs-User-Agent|contains:
+      - sqlmap
+      - nuclei
+      - nikto
+      - zgrab
+      - masscan
+      - wpscan
+      - gobuster
+      - dirbuster
+      - ffuf
+      - acunetix
+  condition: selection

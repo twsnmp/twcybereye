@@ -20,15 +20,36 @@ Built in Pure Go (`CGO_ENABLED=0`), it embeds OWASP Coraza WAF (CRS) and a Sigma
 
 ### Build from Source
 
+Build and task automation is managed with [`mise`](https://mise.jdx.dev/) (`mise.toml`):
+
 ```bash
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o twcybereye ./cmd/twcybereye
+mise run build
+```
+
+For quick local test launches (auto-builds debug binary on non-root ports):
+
+```bash
+# Multi-protocol sensor (HTTPS :8443, SSH :2222 fake-shell, RDP :3389, Telnet :2323, FTP :2121, MySQL :3306)
+mise run dev
+
+# Same multi-protocol sensor with interactive TUI dashboard
+mise run dev-tui
+
+# Plain HTTP (:8080) WAF + Sigma test mode
+mise run dev-http
+```
+
+Or build directly with the Go toolchain:
+
+```bash
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/twcybereye ./cmd/twcybereye
 ```
 
 ### Run as a Sensor (Server Mode)
 
 ```bash
 # Listen on HTTPS (:8443) and SSH (:2222), sending detections to TWSNMP via Syslog
-./twcybereye \
+./bin/twcybereye \
   -http-listen :8443 \
   -http-decoy vuln-wp \
   -ssh-listen :2222 \
@@ -38,7 +59,7 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o twcybereye ./cmd/twcybereye
 ### Run with Interactive TUI Dashboard
 
 ```bash
-./twcybereye \
+./bin/twcybereye \
   -tui \
   -http-listen :8443 \
   -ssh-listen :2222 \
@@ -48,10 +69,10 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o twcybereye ./cmd/twcybereye
 ### Run as a Reverse Proxy WAF in Front of an Existing Web Server
 
 ```bash
-./twcybereye \
+./bin/twcybereye \
   -http-listen :443 \
   -http-tls acme \
-  -upstream [http://127.0.0.1:8080](http://127.0.0.1:8080) \
+  -upstream http://127.0.0.1:8080 \
   -waf-mode detect \
   -syslog udp://192.168.1.10:514
 ```

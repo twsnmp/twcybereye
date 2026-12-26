@@ -92,11 +92,11 @@ twcybereye/
 │   │   ├── mqtt.go                 # MQTT送信（オプション）
 │   │   └── stdout.go               # 標準出力JSONログ
 │   └── tui/
-│       ├── app.go                  # twlogeye風 TUIアプリケーション本体 (tview / tcell)
-│       ├── dashboard.go            # ステータスバー、プロトコル/国/IP/ルール別ランキング、ログテーブル
+│       ├── app.go                  # twlogeye/twsla風 TUIアプリケーション本体 (bubbletea / lipgloss)
+│       ├── dashboard.go            # ステータスバー、チャート(ntcharts)、ランキング、ログテーブル(bubbles)
 │       └── detail.go               # 選択イベントの詳細モーダル (Enrichment情報・ペイロード表示)
 ├── Dockerfile                      # マルチステージビルド (golang -> distroless/static-debian12:nonroot)
-├── Taskfile.yml                    # ビルド・テスト・コンテナ生成タスク
+├── mise.toml                       # miseによるツール管理・ビルド・テスト・コンテナ生成タスク (twsnmpneo準拠)
 ├── go.mod
 ├── go.sum
 ├── README.md
@@ -227,7 +227,12 @@ twcybereye/
 
 ### 4.6 TUIモード (`-tui`, `internal/tui`)
 
-`twlogeye` の操作感・視認性を意識したダークテーマのリアルタイム監視画面を Pure Go（`github.com/rivo/tview` + `github.com/gdamore/tcell/v2` 等）で実装する。
+`twlogeye` や `twsla` で採用されている以下の Pure Go TUI パッケージ群を用いて、`twlogeye` の操作感・視認性を意識したダークテーマのリアルタイム監視画面を実装する。
+
+* `github.com/charmbracelet/bubbletea`（Elm Architecture ベースの TUI アプリケーション基盤）
+* `github.com/charmbracelet/bubbles`（テーブル・テキスト入力・ビューポート等の UI コンポーネント）
+* `github.com/charmbracelet/lipgloss`（レイアウト・ボーダー・ダークテーマ配色）
+* `github.com/NimbleMarkets/ntcharts`（検知イベント数の時系列スパークライン・チャート描画）
 
 * **画面レイアウト**:
   ```text
@@ -302,8 +307,18 @@ twcybereye/
   * HTTP: `ReadHeaderTimeout: 5s`, `ReadTimeout: 10s`, `WriteTimeout: 10s`（設定可）, `IdleTimeout: 30s`, `MaxHeaderBytes: 16KB`
   * SSH/RDP/Telnet/TCP: 接続あたり最大維持時間 `30s`（偽シェル時最大 `60s`）、プロトコル別同時接続上限（デフォルト256）をセマフォで強制。
 * **グレースフルシャットダウン**: `SIGINT` / `SIGTERM` 受信時に全リスナーを閉じ、通知キューのフラッシュとTUI端末状態の正常復帰を行ってから終了する。
+* **ビルド・タスク管理 (`mise.toml`)**:
+  * `twsnmpneo` の `mise.toml` を参考に、`mise` でツールバージョン管理およびビルド・テスト・配布タスクを一元化する。
+  * `[tools]` セクションで Go バージョン（`go = "1.27"`）を指定する。
+  * 主なタスク:
+    * `mise run build`: `CGO_ENABLED=0` でリリース用静的バイナリを `./bin/twcybereye` に出力する。`twsnmpneo` と同様に `VERSION` / `COMMIT` 環境変数および `--version`/`-v`, `--commit`/`-c` オプションを受け取り、`-trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}"` でバージョン情報を埋め込む。
+    * `mise run build-debug`: デバッグ用バイナリを `./bin/twcybereye` に出力する。
+    * `mise run test`: `go test -race -v ./...` を実行する。
+    * `mise run check`: `gofmt -s -w .` および `go vet ./...` を実行する。
+    * `mise run build-all`: Linux / macOS / Windows 向け `CGO_ENABLED=0` クロスコンパイルを行う。
+    * `mise run docker`: マルチステージ `Dockerfile` によるコンテナイメージをビルドする。
 * **コンテナ要件 (`Dockerfile`)**:
-  * ビルド: `golang:1.25-alpine` で `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w"`
+  * ビルド: `golang:1.27-alpine`（`go.mod` のバージョンに合わせる）で `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w"`
   * 実行: `gcr.io/distroless/static-debian12:nonroot`
   * 非rootポート（例: `8443`, `2222`, `3389`, `2323`）で待ち受け、Docker/ルーター側で標準ポートへマッピングする運用を推奨。
 
@@ -328,8 +343,8 @@ twcybereye/
 ## 8. 実装フェーズ
 
 * **Phase 1 (コア基盤 + HTTP/SSH MVP)**:
-  * プロジェクト初期化、設定管理、統一イベント、HTTP/HTTPS（Coraza埋め込み＋自己署名TLS＋脆弱おとり応答）、SSHハニーポット（`auth-only`）、Syslog/Stdoutレポーター、基本テスト。
+  * プロジェクト初期化、`mise.toml` 基本タスク整備、設定管理、統一イベント、HTTP/HTTPS（Coraza埋め込み＋自己署名TLS＋脆弱おとり応答）、SSHハニーポット（`auth-only`）、Syslog/Stdoutレポーター、基本テスト。
 * **Phase 2 (Sigma統合 + マルチプロトコル + Enrichment)**:
   * Pure Go Sigmaエンジン（内蔵ルール＋`SIGHUP` リロード）、RDP/Telnet/汎用TCPセンサー、SSH偽シェル、レート制限、攻撃元Enrichment（PTR / GeoIP MMDB / RDAP＋TTLキャッシュ）。
 * **Phase 3 (TUIモード + リバースプロキシ + 配布基盤)**:
-  * `twlogeye` 風 TUIダッシュボード（`-tui`）、既存Web前段リバースプロキシ（`-upstream`）、ACME自動TLS、MQTT送信、`Dockerfile`（Distroless）、`Taskfile.yml`（クロスコンパイル・コンテナビルド）。
+  * `twlogeye`/`twsla` 準拠の TUIダッシュボード（`-tui`, `bubbletea`/`bubbles`/`lipgloss`/`ntcharts`）、既存Web前段リバースプロキシ（`-upstream`）、ACME自動TLS、MQTT送信、`Dockerfile`（Distroless）、`mise.toml` 配布タスク（クロスコンパイル・コンテナビルド）。

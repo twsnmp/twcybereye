@@ -1,0 +1,131 @@
+[tools]
+go = "1.27"
+
+[tasks.check]
+description = "Format Go code and run go vet"
+run = """
+gofmt -s -w .
+go vet ./...
+"""
+
+[tasks.test]
+description = "Run unit and integration tests with race detection"
+run = "go test -race -v ./..."
+
+[tasks.build]
+description = "Compile Pure Go static release binary with version and git commit"
+run = '''
+VERSION="${VERSION:-v0.1.0}"
+COMMIT="${COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo "none")}"
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --version|-v)
+      VERSION="$2"
+      shift 2
+      ;;
+    --commit|-c)
+      COMMIT="$2"
+      shift 2
+      ;;
+    *)
+      shift
+      ;;
+  esac
+done
+echo "Building twCyberEye (Version: ${VERSION}, Commit: ${COMMIT})..."
+mkdir -p ./bin
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}" -o ./bin/twcybereye ./cmd/twcybereye
+'''
+
+[tasks.build-debug]
+description = "Compile debug binary with version and git commit"
+run = '''
+VERSION="${VERSION:-v0.1.0-dev}"
+COMMIT="${COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo "none")}"
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --version|-v)
+      VERSION="$2"
+      shift 2
+      ;;
+    --commit|-c)
+      COMMIT="$2"
+      shift 2
+      ;;
+    *)
+      shift
+      ;;
+  esac
+done
+mkdir -p ./bin
+CGO_ENABLED=0 go build -ldflags "-X main.version=${VERSION} -X main.commit=${COMMIT}" -o ./bin/twcybereye ./cmd/twcybereye
+'''
+
+[tasks.dev]
+description = "Build debug binary and launch multi-protocol test sensor (server mode)"
+depends = ["build-debug"]
+run = '''
+./bin/twcybereye \
+  -http-listen :8443 \
+  -http-decoy vuln-wp \
+  -ssh-listen :2222 \
+  -ssh-mode fake-shell \
+  -rdp-listen :3389 \
+  -telnet-listen :2323 \
+  -tcp-decoys 2121=ftp,3306=mysql \
+  "$@"
+'''
+
+[tasks.dev-tui]
+description = "Build debug binary and launch multi-protocol test sensor with interactive TUI"
+depends = ["build-debug"]
+run = '''
+./bin/twcybereye \
+  -tui \
+  -http-listen :8443 \
+  -http-decoy vuln-wp \
+  -ssh-listen :2222 \
+  -ssh-mode fake-shell \
+  -rdp-listen :3389 \
+  -telnet-listen :2323 \
+  -tcp-decoys 2121=ftp,3306=mysql \
+  "$@"
+'''
+
+[tasks.dev-http]
+description = "Build debug binary and launch plain HTTP (:8080) WAF+Sigma test sensor"
+depends = ["build-debug"]
+run = '''
+./bin/twcybereye \
+  -http-listen :8080 \
+  -http-tls none \
+  -http-decoy vuln-wp \
+  "$@"
+'''
+
+[tasks.build-all]
+description = "Cross-compile Pure Go static binaries for Linux, macOS, and Windows"
+run = '''
+VERSION="${VERSION:-v0.1.0}"
+COMMIT="${COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo "none")}"
+mkdir -p ./dist
+for target in linux/amd64 linux/arm64 darwin/arm64 windows/amd64; do
+  GOOS="${target%/*}"
+  GOARCH="${target#*/}"
+  EXT=""
+  if [ "$GOOS" = "windows" ]; then
+    EXT=".exe"
+  fi
+  OUT="./dist/twcybereye_${VERSION}_${GOOS}_${GOARCH}${EXT}"
+  echo "Building ${OUT}..."
+  CGO_ENABLED=0 GOOS="${GOOS}" GOARCH="${GOARCH}" go build -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}" -o "${OUT}" ./cmd/twcybereye
+done
+'''
+
+[tasks.docker]
+description = "Build non-root Distroless container image"
+run = '''
+VERSION="${VERSION:-v0.1.0}"
+COMMIT="${COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo "none")}"
+docker build --build-arg VERSION="${VERSION}" --build-arg COMMIT="${COMMIT}" -t "twcybereye:${VERSION}" .
+'''

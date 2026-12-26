@@ -25,17 +25,18 @@ Always read `SPEC.md` first before making architectural decisions or implementin
    * When `-tui` mode is active, never write logs directly to `os.Stdout` or `os.Stderr` after TUI initialization; route all events and internal notices through the TUI event channel/ring buffer.
 
 ## 3. Build, Test, and Verification Commands
-Run these commands before considering any task or phase complete:
+Build and task automation is managed with `mise` (`mise.toml`, modeled after `../twsnmpneo/mise.toml`). Run these commands before considering any task or phase complete:
 
 ```bash
-# Format and vet
+# Via mise (preferred once mise.toml is present)
+mise run check
+mise run test
+mise run build
+
+# Or directly via Go toolchain
 gofmt -s -w .
 go vet ./...
-
-# Unit & integration tests (with race detector)
 go test -race -v ./...
-
-# Verify Pure Go static build
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/twcybereye ./cmd/twcybereye
 ```
 
@@ -56,6 +57,6 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/twcybereye ./cmd/twcybe
 Implement features strictly in the phases defined in `SPEC.md`:
 1. **Phase 1**: Core config, unified event schema, HTTP/HTTPS (Coraza + self-signed TLS + decoys), SSH (`auth-only`), Syslog/Stdout reporter, and unit/integration tests.
 2. **Phase 2**: Pure Go Sigma engine (`SIGHUP` reload), RDP/Telnet/TCP decoys, SSH `fake-shell`, rate limiter, and async attacker enrichment (PTR / GeoIP MMDB / RDAP).
-3. **Phase 3**: TUI dashboard (`-tui`), HTTP reverse proxy mode (`-upstream`), ACME TLS, MQTT reporter, `Dockerfile` (Distroless), and `Taskfile.yml`.
+3. **Phase 3**: TUI dashboard (`-tui`, using `bubbletea`/`bubbles`/`lipgloss`/`ntcharts`), HTTP reverse proxy mode (`-upstream`), ACME TLS, MQTT reporter, `Dockerfile` (Distroless), and `mise.toml` release/cross-compile/docker tasks.
 
 Do not skip tests or move to the next phase until the current phase builds cleanly with `CGO_ENABLED=0` and passes `go test -race ./...`.

@@ -1,0 +1,25 @@
+title: Web Sensitive File or Known CVE Probing
+id: sigma-web-sensitive-cve
+status: stable
+description: Detects requests probing for exposed secrets, configuration files, or known web CVEs.
+level: high
+tags:
+  - attack.initial_access
+  - attack.discovery
+logsource:
+  category: webserver
+detection:
+  selection:
+    protocol:
+      - http
+      - https
+    cs-uri|contains:
+      - /.env
+      - /.git/config
+      - /wp-config.php
+      - /vendor/phpunit/
+      - /+CSCOE+/logon.html
+      - /cgi-bin/.%2e/
+      - /actuator/env
+      - /etc/passwd
+  condition: selection
